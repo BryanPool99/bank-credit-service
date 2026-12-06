@@ -1,0 +1,206 @@
+openapi: 3.0.3
+info:
+  title: Credit Service API
+  description: Microservice for active bank products (Personal Credit, Business Credit, and Credit Cards).
+  version: 1.0.0
+servers:
+  - url: http://localhost:8083/api/v1
+    description: Local Development Server
+tags:
+  - name: credits
+    description: Active bank products management operations (Personal/Business Credits and Credit Cards)
+paths:
+  /credits:
+    post:
+      tags:
+        - credits
+      summary: Create a new credit product or credit card
+      operationId: createCredit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditRequest'
+      responses:
+        '201':
+          description: Credit product created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '400':
+          description: Request fields do not satisfy the schema
+        '404':
+          description: Customer not found
+        '422':
+          description: Credit type, limit, or customer-specific rule violated
+        '503':
+          description: Customer Service is unavailable
+    get:
+      tags:
+        - credits
+      summary: Get all credit products
+      operationId: getAllCredits
+      responses:
+        '200':
+          description: List of all credit products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreditResponse'
+  /credits/{id}:
+    get:
+      tags:
+        - credits
+      summary: Get credit product by ID (includes available balance)
+      operationId: getCreditById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Credit product found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '404':
+          description: Credit product not found
+    patch:
+      tags:
+        - credits
+      summary: Partially update a credit product (e.g. available balance or debt)
+      operationId: patchCredit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditUpdateRequest'
+      responses:
+        '200':
+          description: Credit product updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditResponse'
+        '400':
+          description: Request fields do not satisfy the schema
+        '404':
+          description: Credit product not found
+        '422':
+          description: Credit limit, available balance, or outstanding debt is invalid
+    delete:
+      tags:
+        - credits
+      summary: Delete a credit product
+      operationId: deleteCredit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Credit product deleted
+        '404':
+          description: Credit product not found
+  /credits/customer/{customerId}:
+    get:
+      tags:
+        - credits
+      summary: Get all credit products belonging to a customer
+      operationId: getCreditsByCustomerId
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Customer credit products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreditResponse'
+
+components:
+  schemas:
+    CreditRequest:
+      type: object
+      description: Personal customers may have one PERSONAL credit, businesses may have multiple BUSINESS credits, and either customer type may have CREDIT_CARD products.
+      required:
+        - customerId
+        - creditType
+        - creditLimit
+      properties:
+        customerId:
+          type: string
+          example: "65f1a2b3c4d5e6f7a8b9c0d1"
+        creditType:
+          type: string
+          enum: [PERSONAL, BUSINESS, CREDIT_CARD]
+        creditLimit:
+          type: number
+          format: decimal
+          minimum: 0.01
+          example: 5000.00
+        availableBalance:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Defaults to creditLimit when omitted on creation.
+          example: 5000.00
+        outstandingDebt:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Defaults to zero when omitted on creation.
+          example: 0.00
+        cardNumber:
+          type: string
+          minLength: 1
+          description: Required only for CREDIT_CARD and not allowed for other credit types.
+          example: "4557-8800-1234-5678"
+    CreditUpdateRequest:
+      type: object
+      properties:
+        creditLimit:
+          type: number
+          format: decimal
+          minimum: 0.01
+          example: 6000.00
+        availableBalance:
+          type: number
+          format: decimal
+          minimum: 0
+          example: 4500.00
+        outstandingDebt:
+          type: number
+          format: decimal
+          minimum: 0
+          example: 500.00
+    CreditResponse:
+      allOf:
+        - type: object
+          properties:
+            id:
+              type: string
+              example: "65f1a2b3c4d5e6f7a8b9c0d3"
+        - $ref: '#/components/schemas/CreditRequest'

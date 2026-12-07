@@ -5,11 +5,14 @@ import com.bank.credit.application.exception.CustomerServiceUnavailableException
 import com.bank.credit.application.port.out.CustomerLookupPort;
 import com.bank.credit.domain.CustomerProfile;
 import io.reactivex.rxjava3.core.Single;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.reactor.circuitbreaker.operator.CircuitBreakerOperator;
+import java.time.Duration;
+import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientRequestException;
 import reactor.core.publisher.Mono;
 
 /**
@@ -17,6 +20,8 @@ import reactor.core.publisher.Mono;
  */
 @Component
 public class CustomerWebClientAdapter implements CustomerLookupPort {
+
+	private final CircuitBreaker circuitBreaker = CircuitBreaker.ofDefaults("credit-customer-service");
 
 	private final WebClient webClient;
 
@@ -27,7 +32,7 @@ public class CustomerWebClientAdapter implements CustomerLookupPort {
 	 * @param customerServiceUrl customer-service API base URL
 	 */
 	public CustomerWebClientAdapter(
-			WebClient.Builder builder,
+			@LoadBalanced WebClient.Builder builder,
 			@Value("${services.customer.url}") String customerServiceUrl) {
 		this.webClient = builder.baseUrl(customerServiceUrl).build();
 	}
@@ -57,7 +62,17 @@ public class CustomerWebClientAdapter implements CustomerLookupPort {
 					}
 					return new CustomerProfile(response.id(), response.customerType());
 				})
-				.onErrorMap(WebClientRequestException.class, CustomerServiceUnavailableException::new);
+				.timeout(Duration.ofSeconds(2))
+				.transformDeferred(CircuitBreakerOperator.of(circuitBreaker))
+				.onErrorMap(this::mapUnexpectedFailure);
 		return Single.fromPublisher(profile);
+	}
+
+	private Throwable mapUnexpectedFailure(Throwable failure) {
+		if (failure instanceof CustomerNotFoundException
+				|| failure instanceof CustomerServiceUnavailableException) {
+			return failure;
+		}
+		return new CustomerServiceUnavailableException(failure);
 	}
 }

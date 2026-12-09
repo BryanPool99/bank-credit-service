@@ -89,6 +89,8 @@ class CreditPersistenceAdapterTest {
 				new BigDecimal("5000"),
 				new BigDecimal("4500"),
 				new BigDecimal("500"),
-				null);
+				null,
+				null,
+				com.bank.credit.domain.CreditStatus.ACTIVE);
 	}
 }

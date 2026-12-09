@@ -1,22 +1,29 @@
 package com.bank.credit.application.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bank.credit.application.exception.CreditNotFoundException;
 import com.bank.credit.application.exception.CreditRuleViolationException;
+import com.bank.credit.application.port.out.CreditEventPublisherPort;
 import com.bank.credit.application.port.out.CreditPersistencePort;
 import com.bank.credit.application.port.out.CustomerLookupPort;
 import com.bank.credit.domain.Credit;
 import com.bank.credit.domain.CreditOpening;
+import com.bank.credit.domain.CreditStatus;
 import com.bank.credit.domain.CreditType;
 import com.bank.credit.domain.CustomerProfile;
 import com.bank.credit.domain.CustomerType;
+import com.bank.credit.domain.DebtEventStatus;
+import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.core.Single;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,7 +31,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * Verifies credit customer rules and application use cases.
+ * Verifies credit customer rules, overdue blocking and lifecycle events.
  */
 @ExtendWith(MockitoExtension.class)
 class CreditServiceTest {
@@ -34,6 +41,9 @@ class CreditServiceTest {
 
 	@Mock
 	private CustomerLookupPort customerLookupPort;
+
+	@Mock
+	private CreditEventPublisherPort eventPublisherPort;
 
 	@InjectMocks
 	private CreditService creditService;
@@ -45,6 +55,8 @@ class CreditServiceTest {
 	void createAllowsOnePersonalCredit() {
 		when(customerLookupPort.findById("customer-1"))
 				.thenReturn(Single.just(new CustomerProfile("customer-1", CustomerType.PERSONAL)));
+		when(persistencePort.existsByCustomerIdAndStatus("customer-1", CreditStatus.OVERDUE))
+				.thenReturn(Single.just(false));
 		when(persistencePort.existsByCustomerIdAndCreditType("customer-1", CreditType.PERSONAL))
 				.thenReturn(Single.just(false));
 		when(persistencePort.save(any(Credit.class)))
@@ -64,7 +76,24 @@ class CreditServiceTest {
 	void createRejectsDuplicatePersonalCredit() {
 		when(customerLookupPort.findById("customer-1"))
 				.thenReturn(Single.just(new CustomerProfile("customer-1", CustomerType.PERSONAL)));
+		when(persistencePort.existsByCustomerIdAndStatus("customer-1", CreditStatus.OVERDUE))
+				.thenReturn(Single.just(false));
 		when(persistencePort.existsByCustomerIdAndCreditType("customer-1", CreditType.PERSONAL))
+				.thenReturn(Single.just(true));
+
+		creditService.create(personalOpening()).test()
+				.assertError(CreditRuleViolationException.class);
+		verify(persistencePort, never()).save(any(Credit.class));
+	}
+
+	/**
+	 * Rejects any new product when the customer already has overdue debt.
+	 */
+	@Test
+	void createRejectsCustomerWithOverdueDebt() {
+		when(customerLookupPort.findById("customer-1"))
+				.thenReturn(Single.just(new CustomerProfile("customer-1", CustomerType.PERSONAL)));
+		when(persistencePort.existsByCustomerIdAndStatus("customer-1", CreditStatus.OVERDUE))
 				.thenReturn(Single.just(true));
 
 		creditService.create(personalOpening()).test()
@@ -81,6 +110,8 @@ class CreditServiceTest {
 				"customer-1", CreditType.BUSINESS, new BigDecimal("10000"), null, null, null);
 		when(customerLookupPort.findById("customer-1"))
 				.thenReturn(Single.just(new CustomerProfile("customer-1", CustomerType.BUSINESS)));
+		when(persistencePort.existsByCustomerIdAndStatus("customer-1", CreditStatus.OVERDUE))
+				.thenReturn(Single.just(false));
 		when(persistencePort.save(any(Credit.class)))
 				.thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
 
@@ -106,6 +137,8 @@ class CreditServiceTest {
 				"4557-8800-1234-5678");
 		when(customerLookupPort.findById("customer-1"))
 				.thenReturn(Single.just(new CustomerProfile("customer-1", CustomerType.PERSONAL)));
+		when(persistencePort.existsByCustomerIdAndStatus("customer-1", CreditStatus.OVERDUE))
+				.thenReturn(Single.just(false));
 		when(persistencePort.save(any(Credit.class)))
 				.thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
 
@@ -139,6 +172,44 @@ class CreditServiceTest {
 
 		creditService.findById("missing").test()
 				.assertError(CreditNotFoundException.class);
+	}
+
+	/**
+	 * Publishes DETECTED when reconciliation finds a past-due product.
+	 */
+	@Test
+	void reconcilePublishesDetectedTransition() {
+		Credit overdue = new Credit("credit-1", "customer-1", CreditType.PERSONAL,
+				new BigDecimal("5000"), new BigDecimal("4500"), new BigDecimal("500"), null,
+				LocalDate.now().minusDays(1), CreditStatus.ACTIVE);
+		when(persistencePort.findAll()).thenReturn(Flowable.just(overdue));
+		when(persistencePort.save(any(Credit.class)))
+				.thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
+
+		creditService.reconcileOverdueDebts().test()
+				.assertComplete();
+
+		verify(eventPublisherPort).publishOverdueDebt(
+				any(Credit.class), eq(DebtEventStatus.DETECTED), anyString());
+	}
+
+	/**
+	 * Publishes CLEARED when reconciliation finds that the debt is no longer overdue.
+	 */
+	@Test
+	void reconcilePublishesClearedTransition() {
+		Credit cleared = new Credit("credit-1", "customer-1", CreditType.PERSONAL,
+				new BigDecimal("5000"), new BigDecimal("5000"), BigDecimal.ZERO, null,
+				LocalDate.now().minusDays(1), CreditStatus.OVERDUE);
+		when(persistencePort.findAll()).thenReturn(Flowable.just(cleared));
+		when(persistencePort.save(any(Credit.class)))
+				.thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
+
+		creditService.reconcileOverdueDebts().test()
+				.assertComplete();
+
+		verify(eventPublisherPort).publishOverdueDebt(
+				any(Credit.class), eq(DebtEventStatus.CLEARED), anyString());
 	}
 
 	/**

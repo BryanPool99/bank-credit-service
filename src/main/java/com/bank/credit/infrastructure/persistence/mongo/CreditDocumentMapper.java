@@ -23,7 +23,9 @@ public class CreditDocumentMapper {
 				credit.creditLimit(),
 				credit.availableBalance(),
 				credit.outstandingDebt(),
-				credit.cardNumber());
+				credit.cardNumber(),
+				credit.dueDate(),
+				credit.status());
 	}
 
 	/**
@@ -40,6 +42,8 @@ public class CreditDocumentMapper {
 				document.getCreditLimit(),
 				document.getAvailableBalance(),
 				document.getOutstandingDebt(),
-				document.getCardNumber());
+				document.getCardNumber(),
+				document.getDueDate(),
+				document.getStatus());
 	}
 }

@@ -28,7 +28,8 @@ public class CreditRestMapper {
 				request.getCreditLimit(),
 				request.getAvailableBalance(),
 				request.getOutstandingDebt(),
-				request.getCardNumber());
+				request.getCardNumber(),
+				request.getDueDate());
 	}
 
 	/**
@@ -41,7 +42,8 @@ public class CreditRestMapper {
 		return new CreditUpdate(
 				request.getCreditLimit(),
 				request.getAvailableBalance(),
-				request.getOutstandingDebt());
+				request.getOutstandingDebt(),
+				request.getDueDate());
 	}
 
 	/**
@@ -59,6 +61,8 @@ public class CreditRestMapper {
 		response.setAvailableBalance(credit.availableBalance());
 		response.setOutstandingDebt(credit.outstandingDebt());
 		response.setCardNumber(credit.cardNumber());
+		response.setDueDate(credit.dueDate());
+		response.setStatus(CreditResponse.StatusEnum.valueOf(credit.status().name()));
 		return response;
 	}
 }

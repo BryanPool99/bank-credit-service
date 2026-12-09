@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -91,5 +92,51 @@ class CreditTest {
 		assertThrows(
 				IllegalArgumentException.class,
 				() -> credit.apply(new CreditUpdate(new BigDecimal("4000"), null, null)));
+	}
+
+	/**
+	 * Defaults the due date and keeps a fresh product active.
+	 */
+	@Test
+	void openDefaultsDueDateAndActiveStatus() {
+		LocalDate today = LocalDate.of(2026, 1, 1);
+
+		Credit credit = Credit.open(
+				new CreditOpening("customer-1", CreditType.PERSONAL, new BigDecimal("5000"), null, null, null),
+				"credit-1",
+				today);
+
+		assertEquals(today.plusDays(Credit.DEFAULT_TERM_DAYS), credit.dueDate());
+		assertEquals(CreditStatus.ACTIVE, credit.status());
+	}
+
+	/**
+	 * Marks a product overdue when debt remains past its due date.
+	 */
+	@Test
+	void reconciledMarksOverdueDebt() {
+		LocalDate today = LocalDate.of(2026, 2, 1);
+		Credit credit = new Credit("credit-1", "customer-1", CreditType.PERSONAL,
+				new BigDecimal("5000"), new BigDecimal("4500"), new BigDecimal("500"), null,
+				today.minusDays(1), CreditStatus.ACTIVE);
+
+		Credit reconciled = credit.reconciled(today);
+
+		assertEquals(CreditStatus.OVERDUE, reconciled.status());
+	}
+
+	/**
+	 * Clears the overdue status once the debt is fully paid.
+	 */
+	@Test
+	void reconciledClearsPaidDebt() {
+		LocalDate today = LocalDate.of(2026, 2, 1);
+		Credit credit = new Credit("credit-1", "customer-1", CreditType.PERSONAL,
+				new BigDecimal("5000"), new BigDecimal("5000"), BigDecimal.ZERO, null,
+				today.minusDays(1), CreditStatus.OVERDUE);
+
+		Credit reconciled = credit.reconciled(today);
+
+		assertEquals(CreditStatus.ACTIVE, reconciled.status());
 	}
 }

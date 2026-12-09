@@ -34,7 +34,7 @@ paths:
         '404':
           description: Customer not found
         '422':
-          description: Credit type, limit, or customer-specific rule violated
+          description: Credit type, limit, customer-specific rule violated, or customer has overdue debt
         '503':
           description: Customer Service is unavailable
     get:
@@ -178,6 +178,11 @@ components:
           minLength: 1
           description: Required only for CREDIT_CARD and not allowed for other credit types.
           example: "4557-8800-1234-5678"
+        dueDate:
+          type: string
+          format: date
+          description: Date on which the outstanding debt becomes overdue. Defaults to 30 days after creation.
+          example: "2026-12-31"
     CreditUpdateRequest:
       type: object
       properties:
@@ -196,6 +201,11 @@ components:
           format: decimal
           minimum: 0
           example: 500.00
+        dueDate:
+          type: string
+          format: date
+          description: New due date for the outstanding debt.
+          example: "2027-01-31"
     CreditResponse:
       allOf:
         - type: object
@@ -203,4 +213,9 @@ components:
             id:
               type: string
               example: "65f1a2b3c4d5e6f7a8b9c0d3"
+            status:
+              type: string
+              description: ACTIVE when there is no overdue debt, OVERDUE otherwise.
+              enum: [ACTIVE, OVERDUE]
+              example: ACTIVE
         - $ref: '#/components/schemas/CreditRequest'

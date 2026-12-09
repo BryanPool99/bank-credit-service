@@ -1,7 +1,9 @@
 package com.bank.credit.infrastructure.persistence.mongo;
 
+import com.bank.credit.domain.CreditStatus;
 import com.bank.credit.domain.CreditType;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -33,4 +35,9 @@ public class CreditDocument {
 	private BigDecimal outstandingDebt;
 
 	private String cardNumber;
+
+	private LocalDate dueDate;
+
+	@Indexed
+	private CreditStatus status;
 }

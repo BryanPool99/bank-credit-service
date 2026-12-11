@@ -1,5 +1,6 @@
 package com.bank.credit.infrastructure.persistence.mongo;
 
+import com.bank.credit.domain.CreditStatus;
 import com.bank.credit.domain.CreditType;
 import org.springframework.data.mongodb.repository.ReactiveMongoRepository;
 import reactor.core.publisher.Flux;
@@ -26,4 +27,13 @@ public interface CreditMongoRepository extends ReactiveMongoRepository<CreditDoc
 	 * @return whether a matching document exists
 	 */
 	Mono<Boolean> existsByCustomerIdAndCreditType(String customerId, CreditType creditType);
+
+	/**
+	 * Checks whether a customer has a product with the specified status.
+	 *
+	 * @param customerId customer identifier
+	 * @param status lifecycle status
+	 * @return whether a matching document exists
+	 */
+	Mono<Boolean> existsByCustomerIdAndStatus(String customerId, CreditStatus status);
 }

@@ -2,6 +2,7 @@ package com.bank.credit.infrastructure.persistence.mongo;
 
 import com.bank.credit.application.port.out.CreditPersistencePort;
 import com.bank.credit.domain.Credit;
+import com.bank.credit.domain.CreditStatus;
 import com.bank.credit.domain.CreditType;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
@@ -74,6 +75,18 @@ public class CreditPersistenceAdapter implements CreditPersistencePort {
 	@Override
 	public Single<Boolean> existsByCustomerIdAndCreditType(String customerId, CreditType creditType) {
 		return Single.fromPublisher(repository.existsByCustomerIdAndCreditType(customerId, creditType));
+	}
+
+	/**
+	 * Checks whether the customer has a product with a particular status.
+	 *
+	 * @param customerId customer identifier
+	 * @param status lifecycle status
+	 * @return whether a matching credit exists
+	 */
+	@Override
+	public Single<Boolean> existsByCustomerIdAndStatus(String customerId, CreditStatus status) {
+		return Single.fromPublisher(repository.existsByCustomerIdAndStatus(customerId, status));
 	}
 
 	/**

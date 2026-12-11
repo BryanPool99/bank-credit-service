@@ -1,6 +1,7 @@
 package com.bank.credit.application.port.out;
 
 import com.bank.credit.domain.Credit;
+import com.bank.credit.domain.CreditStatus;
 import com.bank.credit.domain.CreditType;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
@@ -51,6 +52,15 @@ public interface CreditPersistencePort {
 	 * @return true when a matching product exists
 	 */
 	Single<Boolean> existsByCustomerIdAndCreditType(String customerId, CreditType creditType);
+
+	/**
+	 * Checks whether a customer has a product with the supplied status.
+	 *
+	 * @param customerId customer identifier
+	 * @param status expected lifecycle status
+	 * @return true when a matching product exists
+	 */
+	Single<Boolean> existsByCustomerIdAndStatus(String customerId, CreditStatus status);
 
 	/**
 	 * Deletes a credit product by identifier.

@@ -59,4 +59,12 @@ public interface CreditUseCase {
 	 * @return completion signal
 	 */
 	Completable delete(String id);
+
+	/**
+	 * Reconciles persisted statuses with the current debt situation and publishes
+	 * the resulting transitions.
+	 *
+	 * @return completion signal
+	 */
+	Completable reconcileOverdueDebts();
 }
